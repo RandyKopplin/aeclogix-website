@@ -17,9 +17,7 @@ export const metadata: Metadata = {
 };
 
 export default function RFPRadarLanding() {
-  return (
-    <>
-      <style>{`
+  const css = `
         :root {
           --orange: #f79546;
           --black: #0e0e0e;
@@ -144,7 +142,11 @@ export default function RFPRadarLanding() {
         @media (max-width: 1024px) { .hero-grid { grid-template-columns: 1fr; gap: 56px; } .three-grid, .steps-grid { grid-template-columns: 1fr; } .logos-row { grid-template-columns: repeat(2, 1fr); } }
         @media (max-width: 640px) { .container { padding: 0 24px; } .nav { padding: 0 20px; } .nav-context { display: none; } .hero { padding: 64px 0 80px; } .light, .value-stack, .form-section, .final-cta, .proof { padding: 72px 0; } .footer { padding: 48px 24px; } .footer-inner { flex-direction: column; align-items: flex-start; } .footer-meta { text-align: left; } .hero-grid { gap: 40px; } .logos-row { grid-template-columns: 1fr; } }
         button:focus-visible, a:focus-visible, input:focus-visible, select:focus-visible { outline: 2px solid var(--orange); outline-offset: 2px; }
-      `}</style>
+      `;
+
+  return (
+    <>
+      <style dangerouslySetInnerHTML={{ __html: css }} />
 
       <link
         href="https://fonts.googleapis.com/css2?family=Rajdhani:wght@500;600;700&family=DM+Sans:wght@300;400;500;600&family=DM+Mono:wght@300;400;500&display=swap"
