@@ -8,9 +8,7 @@ export const metadata: Metadata = {
 };
 
 export default function RFPRadarApp() {
-  return (
-    <>
-      <style>{`
+  const css = `
         :root {
           --orange: #f79546;
           --black: #0e0e0e;
@@ -139,7 +137,11 @@ export default function RFPRadarApp() {
         @media (max-width: 768px) { main { padding: 32px 24px 64px; } .nav { padding: 0 20px; } .nav-context { display: none; } .upload-grid { grid-template-columns: 1fr; } .project-info-inner { grid-template-columns: 1fr 1fr; } .results-header { flex-direction: column; align-items: flex-start; } }
         button:focus-visible, a:focus-visible, input:focus-visible, textarea:focus-visible { outline: 2px solid var(--orange); outline-offset: 2px; }
         @media print { .nav, .footer, .controls, .export-row, .item-box { display: none !important; } body { background: white; } .project-info { background: white; color: black; border: 1px solid #ccc; } .project-info .info-label { color: black; } .project-info .info-value { color: black; } .checklist-item { break-inside: avoid; } }
-      `}</style>
+      `;
+
+  return (
+    <>
+      <style dangerouslySetInnerHTML={{ __html: css }} />
 
       <link
         href="https://fonts.googleapis.com/css2?family=Rajdhani:wght@500;600;700&family=DM+Sans:wght@300;400;500;600&family=DM+Mono:wght@300;400;500&display=swap"
