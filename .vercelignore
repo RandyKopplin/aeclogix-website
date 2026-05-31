@@ -1,13 +1,13 @@
 _pages.md
 usb-c-preview.html
 
-# deploy-guard / Playwright dev infra — not part of the deployed site
+# deploy-guard / Playwright dev infra, not part of the deployed site.
+# Note: package.json and package-lock.json are required by the Next.js
+# build on Vercel, so they are intentionally NOT ignored here.
 .github/
 node_modules/
 tests/
 test-results/
 playwright-report/
 playwright.config.ts
-package.json
-package-lock.json
 .playwright-mcp/
