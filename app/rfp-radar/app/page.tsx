@@ -395,7 +395,9 @@ export default function RFPRadarApp() {
 
       <Script id="rfp-tool-main" strategy="afterInteractive">{`
 (function() {
-  // Email gate: ?email=... from landing or sessionStorage
+  // Email gate: ?email=... from landing or sessionStorage.
+  // The landing page captures the email via /api/subscribe then redirects here
+  // with ?email=. The tool itself is a display gate only; no server-side token.
   var urlParams = new URLSearchParams(window.location.search);
   var emailFromUrl = urlParams.get('email');
   var emailFromStorage = null;
@@ -419,8 +421,6 @@ export default function RFPRadarApp() {
   }
 
   var rfpText = '';
-  var sessionToken = null;
-  var previewData = null;
   var extractedChecklist = null;
 
   var dropzone = document.getElementById('dropzone');
@@ -563,15 +563,17 @@ export default function RFPRadarApp() {
     showView('processing');
     try {
       var result = await callExtract(textToSend);
-      sessionToken = result.token;
-      previewData = result.preview;
-      // Show gate with preview
+      // Store the full checklist client-side; gate is display-only
+      extractedChecklist = result.checklist;
       var pi = result.projectInfo || {};
+      var cl = result.checklist || {};
       var gateProjectName = document.getElementById('gateProjectName');
       var gateItemCount = document.getElementById('gateItemCount');
       if (gateProjectName) gateProjectName.textContent = pi.name || 'Not specified';
-      if (gateItemCount && result.preview) {
-        var total = (result.preview.submissionCount || 0) + (result.preview.scopeCount || 0) + (result.preview.hiddenCount || 0);
+      if (gateItemCount) {
+        var total = (cl.submissionRequirements || []).length
+                  + (cl.scopeRequirements || []).length
+                  + (cl.hiddenRequirements || []).length;
         gateItemCount.textContent = total + ' requirements across 3 categories';
       }
       // Pre-fill email gate if we have email
@@ -608,10 +610,12 @@ export default function RFPRadarApp() {
     document.getElementById('status-done').style.color = 'var(--white)';
     document.getElementById('status-done').innerHTML = '<span class="check">[+]</span> Ready for review';
 
-    return json; // { token, projectInfo, preview }
+    return json; // { checklist, projectInfo }
   }
 
-  // Email gate submission
+  // Email gate: display-only speed bump. Checklist is already in memory from extract.
+  // Submitting captures name/company and updates the stored email in sessionStorage,
+  // then renders the checklist and fires the email.
   var gateSubmit = document.getElementById('gateSubmit');
   var gateAlert = document.getElementById('gateAlert');
 
@@ -626,48 +630,18 @@ export default function RFPRadarApp() {
       showAlert(gateAlert, 'A valid email is required.', true);
       return;
     }
-    if (!sessionToken) { showAlert(gateAlert, 'Session expired. Please extract again.', true); return; }
+    if (!extractedChecklist) { showAlert(gateAlert, 'Session expired. Please extract again.', true); return; }
 
     gateSubmit.disabled = true;
     gateSubmit.textContent = 'Unlocking...';
 
-    try {
-      var leadsRes = await fetch('/api/rfp/leads', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ email: email, name: name, company: company || undefined, token: sessionToken })
-      });
-      var leadsJson = await leadsRes.json().catch(function(){ return {}; });
-      if (!leadsRes.ok) {
-        showAlert(gateAlert, (leadsJson && leadsJson.error) || 'Could not unlock checklist. Please try again.', true);
-        gateSubmit.disabled = false;
-        gateSubmit.textContent = 'Unlock Full Checklist';
-        return;
-      }
+    storedEmail = email;
+    try { sessionStorage.setItem('rfp_radar_email', email); } catch (e) {}
+    if (navEmail) navEmail.textContent = email;
 
-      // Fetch full checklist
-      var checklistRes = await fetch('/api/rfp/checklist?token=' + encodeURIComponent(sessionToken));
-      var checklistJson = await checklistRes.json().catch(function(){ return {}; });
-      if (!checklistRes.ok || !checklistJson.checklist) {
-        showAlert(gateAlert, 'Could not load checklist. Please try again.', true);
-        gateSubmit.disabled = false;
-        gateSubmit.textContent = 'Unlock Full Checklist';
-        return;
-      }
-
-      extractedChecklist = checklistJson.checklist;
-      storedEmail = email;
-      try { sessionStorage.setItem('rfp_radar_email', email); } catch (e) {}
-      if (navEmail) navEmail.textContent = email;
-
-      renderResults(extractedChecklist);
-      showView('results');
-      emailChecklistToSubscriber(extractedChecklist, email);
-    } catch (err) {
-      showAlert(gateAlert, 'Network error. Please try again.', true);
-      gateSubmit.disabled = false;
-      gateSubmit.textContent = 'Unlock Full Checklist';
-    }
+    renderResults(extractedChecklist);
+    showView('results');
+    emailChecklistToSubscriber(extractedChecklist, email);
   });
 
   function emailChecklistToSubscriber(checklist, email) {
@@ -773,8 +747,6 @@ export default function RFPRadarApp() {
 
   document.getElementById('extractAnother').addEventListener('click', function() {
     extractedChecklist = null;
-    sessionToken = null;
-    previewData = null;
     showView('upload');
   });
 

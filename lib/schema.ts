@@ -32,16 +32,3 @@ export const RFPChecklistSchema = z.object({
 });
 export type RFPChecklist = z.infer<typeof RFPChecklistSchema>;
 
-// What /api/rfp/extract returns before email capture
-export const ExtractPreviewSchema = z.object({
-  token: z.string(),
-  projectInfo: ProjectInfoSchema,
-  preview: z.object({
-    submissionCount: z.number(),
-    scopeCount: z.number(),
-    hiddenCount: z.number(),
-    submissionSample: z.string().optional(),
-    scopeSample: z.string().optional(),
-  }),
-});
-export type ExtractPreview = z.infer<typeof ExtractPreviewSchema>;

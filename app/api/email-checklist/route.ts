@@ -53,8 +53,11 @@ function priorityColor(p: string): { bg: string; border: string; text: string } 
 }
 
 interface ChecklistItem {
+  // Accept both canonical schema fields (item/why) and legacy fields (text/reason)
+  item?: string;
   text?: string;
   priority?: string;
+  why?: string;
   reason?: string;
 }
 
@@ -66,10 +69,13 @@ function renderItems(items: ChecklistItem[], showReason: boolean): string {
     .map((it) => {
       const p = priorityColor(it.priority ?? "");
       const pLabel = (it.priority ?? "medium").toUpperCase();
-      const text = escapeHtml(it.text ?? "");
+      // Accept item (canonical schema) or text (legacy caller shape)
+      const text = escapeHtml(it.item ?? it.text ?? "");
+      // Accept why (canonical schema) or reason (legacy caller shape)
+      const resolvedReason = it.why ?? it.reason;
       const reasonRow =
-        showReason && it.reason
-          ? `<div style="margin-top:6px;font-size:12px;color:#6b6b6b;font-family:Courier New,monospace;">// ${escapeHtml(it.reason)}</div>`
+        showReason && resolvedReason
+          ? `<div style="margin-top:6px;font-size:12px;color:#6b6b6b;font-family:Courier New,monospace;">// ${escapeHtml(resolvedReason)}</div>`
           : "";
       return (
         `<tr>` +

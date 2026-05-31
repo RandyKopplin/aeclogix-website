@@ -61,7 +61,7 @@ the old `api/*.js` files, which are replaced by App Router handlers.
 | `api/subscribe.js` | `app/api/subscribe/route.ts` (maxDuration 10) |
 | `api/email-checklist.js` | `app/api/email-checklist/route.ts` |
 
-The old `api/*.js` files are deleted. All behavior is preserved:
+The old `api/*.js` files are removed via `git rm` so only the App Router handlers remain. Having both would create undefined routing precedence once `framework=Next.js` is set in Vercel. All behavior is preserved:
 
 - `subscribe.js`: magnet allowlist, `?smoke=1` short-circuit, honeypot,
   rate-limiting, group-ID resolution. The smoke test in `tests/smoke.spec.ts`
@@ -73,17 +73,25 @@ The old `api/*.js` files are deleted. All behavior is preserved:
 
 ### RFP Radar native routes
 
-The reference app at `C:/Users/randy/rfp-radar` implements a multi-step flow:
-extract -> email gate -> checklist -> export. That architecture is ported intact:
+The tool implements the same proven flow as the original static site: the
+landing page captures the email via `/api/subscribe` (with `?email=` redirect),
+and the tool itself gates display client-side only. No cross-request server state.
 
 | Route | Purpose |
 |---|---|
 | `/rfp-radar` | Landing page (orange/black brand, Rajdhani/DM Sans/DM Mono) |
-| `/rfp-radar/app` | Tool page: upload/paste, extract, email gate, results, export |
-| `/api/rfp/extract` | Server-side PDF/DOCX parse + Claude extraction, returns token + preview |
-| `/api/rfp/leads` | Email capture, marks token as released |
-| `/api/rfp/checklist` | Returns full checklist by token (only after lead captured) |
+| `/rfp-radar/app` | Tool page: upload/paste, extract, email gate (client-side), results, export |
+| `/api/rfp/extract` | Server-side PDF/DOCX parse + Claude extraction, returns full checklist + projectInfo directly |
 | `/api/rfp/export` | PDF/MD/DOCX generation |
+
+`/api/rfp/leads` and `/api/rfp/checklist` are NOT present. The original site
+did not have a server-side token gate: `/api/extract` returned the full checklist,
+the page gated display client-side, and the checklist was emailed via
+`/api/email-checklist`. The ported routes match that behavior exactly.
+
+`lib/session-store.ts` does not exist. An in-memory Map keyed by token across
+three separate serverless invocations would fail intermittently on Vercel because
+each request can hit a different ephemeral instance.
 
 The orange/black brand (`#f79546` on `#0e0e0e`, Rajdhani/DM Sans/DM Mono) is
 taken from the existing `rfp-radar/*.html` files, not from the reference app's
@@ -110,7 +118,9 @@ immediately after merging `nextjs-migration` to `main`:**
    Node 24.x is not yet an LTS Vercel preset; stay on 20 unless Vercel offers it.
 6. **Environment variables**: already set (`ANTHROPIC_API_KEY`, `MAILERLITE_API_KEY`,
    `MAILERLITE_GROUP_ID`, optional `MAILERLITE_STARTER_KIT_GROUP_ID`,
-   `RESEND_API_KEY`, `RESEND_FROM_EMAIL`). Confirm none are missing.
+   `RESEND_API_KEY`, `RESEND_FROM_EMAIL`, optional `CLAUDE_MODEL`). Confirm none
+   are missing. `CLAUDE_MODEL` overrides the default fallback chain
+   (`claude-sonnet-4-6` -> `claude-sonnet-4-5` -> `claude-3-5-sonnet-latest`).
 7. **`vercel.json` function maxDuration**: the new `vercel.json` is stripped of
    legacy function config. Function durations for App Router handlers are set via
    `export const maxDuration = N` in each route file. Confirm no Vercel dashboard
@@ -165,9 +175,10 @@ branch and live site are untouched.
    No committed snapshot exists yet, so this is a first-capture, not a diff
    failure.
 
-3. Cold-start session store: `lib/session-store.ts` is in-memory. On Vercel
-   serverless, concurrent cold starts will not share state. The existing standalone
-   app has the same limitation and accepts it. Documented in the file.
+3. No server-side session store: the in-memory token gate was removed. The full
+   checklist is returned from `/api/rfp/extract` and held in the browser. The
+   email gate is a client-side display speed bump only, matching the original
+   static site behavior. This is correct for a lead-magnet, not a security boundary.
 
 4. `pdf-parse` test-data conflict: `pdf-parse` tries to read a test PDF from a
    path relative to `node_modules`. In some Next.js 14 builds this causes a

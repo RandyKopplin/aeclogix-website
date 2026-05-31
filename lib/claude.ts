@@ -1,7 +1,14 @@
 import Anthropic from "@anthropic-ai/sdk";
 import { RFPChecklist, RFPChecklistSchema } from "./schema";
 
-const MODEL = process.env.CLAUDE_MODEL ?? "claude-sonnet-4-6";
+// If CLAUDE_MODEL is set explicitly, use only that model.
+// Otherwise fall through the chain so a retired alias doesn't take extraction down.
+const MODEL_OVERRIDE = process.env.CLAUDE_MODEL ?? null;
+const MODEL_FALLBACK_CHAIN = [
+  "claude-sonnet-4-6",
+  "claude-sonnet-4-5",
+  "claude-3-5-sonnet-latest",
+];
 
 let _client: Anthropic | null = null;
 function getClient(): Anthropic {
@@ -102,35 +109,53 @@ const TOOL_DEFINITION: Anthropic.Tool = {
 export async function extractRFPChecklist(rfpText: string): Promise<RFPChecklist> {
   const client = getClient();
 
-  const response = await client.messages.create({
-    model: MODEL,
-    max_tokens: 4096,
-    system: [
-      {
-        type: "text",
-        text: SYSTEM_PROMPT,
-        cache_control: { type: "ephemeral" },
-      },
-    ],
-    tools: [TOOL_DEFINITION],
-    tool_choice: { type: "tool", name: "extract_rfp_checklist" },
-    messages: [
-      {
-        role: "user",
-        content: `Please analyze the following RFP document and extract the structured checklist:\n\n${rfpText}`,
-      },
-    ],
-  });
+  const models = MODEL_OVERRIDE ? [MODEL_OVERRIDE] : MODEL_FALLBACK_CHAIN;
+  let lastError: Error = new Error("No models available");
 
-  const toolUse = response.content.find((b) => b.type === "tool_use");
-  if (!toolUse || toolUse.type !== "tool_use") {
-    throw new Error("Claude did not return a tool_use block");
+  for (const model of models) {
+    try {
+      const response = await client.messages.create({
+        model,
+        max_tokens: 4096,
+        system: [
+          {
+            type: "text",
+            text: SYSTEM_PROMPT,
+            cache_control: { type: "ephemeral" },
+          },
+        ],
+        tools: [TOOL_DEFINITION],
+        tool_choice: { type: "tool", name: "extract_rfp_checklist" },
+        messages: [
+          {
+            role: "user",
+            content: `Please analyze the following RFP document and extract the structured checklist:\n\n${rfpText}`,
+          },
+        ],
+      });
+
+      const toolUse = response.content.find((b) => b.type === "tool_use");
+      if (!toolUse || toolUse.type !== "tool_use") {
+        throw new Error("Claude did not return a tool_use block");
+      }
+
+      const parsed = RFPChecklistSchema.safeParse(toolUse.input);
+      if (!parsed.success) {
+        throw new Error(`Schema validation failed: ${parsed.error.message}`);
+      }
+
+      return parsed.data;
+    } catch (err) {
+      const message = err instanceof Error ? err.message : String(err);
+      // Retry on 404/not_found (retired alias). Propagate all other errors immediately.
+      if (message.includes("404") || message.toLowerCase().includes("not_found")) {
+        lastError = err instanceof Error ? err : new Error(message);
+        console.warn(`[claude] Model ${model} not found, trying next in chain`);
+        continue;
+      }
+      throw err;
+    }
   }
 
-  const parsed = RFPChecklistSchema.safeParse(toolUse.input);
-  if (!parsed.success) {
-    throw new Error(`Schema validation failed: ${parsed.error.message}`);
-  }
-
-  return parsed.data;
+  throw lastError;
 }

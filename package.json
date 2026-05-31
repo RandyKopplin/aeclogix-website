@@ -2,12 +2,16 @@
   "name": "aeclogix-website",
   "private": true,
   "description": "AECLogix marketing site + RFP Radar tool. Next.js 14 App Router.",
+  "engines": {
+    "node": "20.x"
+  },
   "scripts": {
     "dev": "next dev",
     "build": "next build",
     "start": "next start",
     "lint": "next lint",
     "test": "playwright test",
+    "test:install": "playwright install --with-deps",
     "smoke": "playwright test",
     "smoke:update": "playwright test --update-snapshots",
     "smoke:report": "playwright show-report"

@@ -2,8 +2,12 @@
  * POST /api/rfp/extract
  *
  * Accepts uploaded PDF/DOCX or pasted text. Extracts a structured checklist
- * via Claude with forced tool_use. Stores result server-side and returns a
- * short-lived token plus a preview (counts + first item per section).
+ * via Claude with forced tool_use. Returns the full checklist plus projectInfo
+ * directly in the response. No server-side token store.
+ *
+ * The page gates display client-side; the email gate on the landing page
+ * (/rfp-radar -> ?email=) captures the lead before the tool loads, matching
+ * the behavior of the original static site.
  *
  * Required env var: ANTHROPIC_API_KEY
  */
@@ -11,7 +15,6 @@
 import { NextRequest, NextResponse } from "next/server";
 import { rateLimit } from "@/lib/rate-limit";
 import { extractRFPChecklist } from "@/lib/claude";
-import { storeChecklist } from "@/lib/session-store";
 import { parsePDF, parseDocx, truncateText } from "@/lib/parse-file";
 
 export const runtime = "nodejs";
@@ -93,17 +96,8 @@ export async function POST(req: NextRequest): Promise<NextResponse> {
     }
 
     const checklist = await extractRFPChecklist(rfpText);
-    const token = storeChecklist(checklist);
 
-    const preview = {
-      submissionCount: checklist.submissionRequirements.length,
-      scopeCount: checklist.scopeRequirements.length,
-      hiddenCount: checklist.hiddenRequirements.length,
-      submissionSample: checklist.submissionRequirements[0]?.item,
-      scopeSample: checklist.scopeRequirements[0]?.item,
-    };
-
-    return NextResponse.json({ token, projectInfo: checklist.projectInfo, preview });
+    return NextResponse.json({ checklist, projectInfo: checklist.projectInfo });
   } catch (err) {
     const message = err instanceof Error ? err.message : "Unexpected error";
     console.error("[rfp/extract] Error:", message);
